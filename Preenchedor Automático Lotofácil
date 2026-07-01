@@ -1,0 +1,250 @@
+// ==UserScript==
+// @name         Preenchedor Automático Lotofácil
+// @namespace    http://tampermonkey.net/
+// @version      1.0
+// @description  Cola vários jogos da Lotofácil e preenche automaticamente no site da Caixa
+// @author       SeuNome
+// @match        https://www.loteriasonline.caixa.gov.br/silce-web/*
+// @grant        none
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    // ---------- CONFIGURAÇÕES ----------
+    const AGUARDAR_ENTRE_JOGOS = 1500; // milissegundos entre cada jogo
+    const SELETOR_BOTAO_CARRINHO = '#colocarnocarrinho'; // seletor do botão "Adicionar ao carrinho"
+    // -----------------------------------
+
+    // Função para padronizar número com dois dígitos
+    function pad(num) {
+        return String(num).padStart(2, '0');
+    }
+
+    // Clica em um número da cartela pelo ID (ex: #n01, #n02, ...)
+    function clicarNumero(num) {
+        const el = document.querySelector('#n' + pad(num));
+        if (el) {
+            el.click();
+            return true;
+        }
+        return false;
+    }
+
+    // Preenche um único jogo (array de 15 números)
+    function preencherJogo(jogo) {
+        if (!jogo || jogo.length !== 15) {
+            console.warn('Jogo inválido:', jogo);
+            return false;
+        }
+        // Clica em cada número
+        jogo.forEach(num => clicarNumero(num));
+        return true;
+    }
+
+    // Adiciona o jogo atual ao carrinho
+    function adicionarAoCarrinho() {
+        const btn = document.querySelector(SELETOR_BOTAO_CARRINHO);
+        if (btn) {
+            btn.click();
+            return true;
+        }
+        console.warn('Botão "Adicionar ao carrinho" não encontrado.');
+        return false;
+    }
+
+    // Limpa os números marcados (desseleciona todos)
+    function limparCartela() {
+        // Tenta encontrar um botão "Limpar" ou "Desmarcar" - se não existir, recarrega a página ou clica novamente nos números?
+        // Por enquanto, vamos apenas recarregar a página ou esperar o próximo jogo ser preenchido.
+        // O site geralmente limpa a cartela após adicionar ao carrinho.
+        // Se precisar, pode implementar um clique em cada número novamente para desmarcar.
+        // Vamos assumir que o site limpa automaticamente.
+    }
+
+    // Processa todos os jogos colados
+    function processarJogos(texto) {
+        const linhas = texto.split('\n').filter(line => line.trim() !== '');
+        const jogos = [];
+
+        for (let linha of linhas) {
+            // Remove espaços extras e divide por espaços
+            const numeros = linha.trim().split(/\s+/).map(Number);
+            // Filtra apenas números válidos entre 1 e 25
+            const validos = numeros.filter(n => n >= 1 && n <= 25);
+            if (validos.length >= 15) {
+                // Pega os 15 primeiros válidos
+                jogos.push(validos.slice(0, 15));
+            } else {
+                console.warn('Linha ignorada (menos de 15 números):', linha);
+            }
+        }
+
+        if (jogos.length === 0) {
+            alert('Nenhum jogo válido encontrado. Certifique-se de que cada linha tenha 15 números separados por espaço.');
+            return;
+        }
+
+        // Confirma a quantidade de jogos
+        if (!confirm(`Foram encontrados ${jogos.length} jogos. Deseja preencher todos?`)) {
+            return;
+        }
+
+        // Executa os jogos em sequência
+        let index = 0;
+
+        function executarProximo() {
+            if (index >= jogos.length) {
+                alert('✅ Todos os jogos foram adicionados ao carrinho!');
+                return;
+            }
+
+            const jogo = jogos[index];
+            console.log(`Preenchendo jogo ${index + 1}/${jogos.length}:`, jogo);
+
+            // Preenche a cartela
+            const ok = preencherJogo(jogo);
+            if (!ok) {
+                console.warn('Erro ao preencher jogo', jogo);
+                index++;
+                setTimeout(executarProximo, AGUARDAR_ENTRE_JOGOS);
+                return;
+            }
+
+            // Adiciona ao carrinho
+            adicionarAoCarrinho();
+
+            // Aguarda um tempo e vai para o próximo
+            index++;
+            setTimeout(executarProximo, AGUARDAR_ENTRE_JOGOS);
+        }
+
+        // Inicia a execução
+        executarProximo();
+    }
+
+    // ---------- CRIA A INTERFACE FLUTUANTE ----------
+    function criarInterface() {
+        // Container principal
+        const container = document.createElement('div');
+        container.id = 'meu-preenchedor-lotofacil';
+        container.style.cssText = `
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            z-index: 999999;
+            background: #1a1a2e;
+            color: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.7);
+            width: 320px;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+        `;
+
+        // Título
+        const titulo = document.createElement('div');
+        titulo.textContent = '🎯 Preenchedor Lotofácil';
+        titulo.style.cssText = `
+            font-weight: bold;
+            font-size: 16px;
+            margin-bottom: 10px;
+            color: #f5c842;
+            text-align: center;
+        `;
+        container.appendChild(titulo);
+
+        // Instruções
+        const instrucoes = document.createElement('div');
+        instrucoes.textContent = 'Cole seus jogos abaixo (um por linha, 15 números separados por espaço):';
+        instrucoes.style.cssText = `
+            font-size: 12px;
+            margin-bottom: 8px;
+            color: #ccc;
+        `;
+        container.appendChild(instrucoes);
+
+        // Textarea
+        const textarea = document.createElement('textarea');
+        textarea.id = 'meu-input-jogos';
+        textarea.placeholder = 'Exemplo:\n01 02 03 04 05 06 07 08 09 10 11 12 13 14 15\n01 02 03 04 05 06 07 08 09 10 11 12 13 14 16';
+        textarea.style.cssText = `
+            width: 100%;
+            height: 150px;
+            padding: 8px;
+            border-radius: 4px;
+            border: 1px solid #444;
+            background: #0d0d1a;
+            color: #fff;
+            font-size: 13px;
+            resize: vertical;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+        `;
+        container.appendChild(textarea);
+
+        // Botão preencher
+        const botao = document.createElement('button');
+        botao.textContent = '🚀 Preencher e Adicionar ao Carrinho';
+        botao.style.cssText = `
+            width: 100%;
+            padding: 10px;
+            background: #f5c842;
+            color: #1a1a2e;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.2s;
+        `;
+        botao.onmouseover = () => botao.style.background = '#e6b800';
+        botao.onmouseout = () => botao.style.background = '#f5c842';
+        botao.addEventListener('click', function() {
+            const texto = textarea.value;
+            processarJogos(texto);
+        });
+        container.appendChild(botao);
+
+        // Botão fechar
+        const fechar = document.createElement('button');
+        fechar.textContent = '✕ Fechar';
+        fechar.style.cssText = `
+            margin-top: 8px;
+            padding: 5px;
+            background: #444;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        `;
+        fechar.addEventListener('click', function() {
+            container.style.display = 'none';
+        });
+        container.appendChild(fechar);
+
+        // Adiciona ao body
+        document.body.appendChild(container);
+
+        // Opcional: atalho de teclado (Ctrl+Shift+L) para abrir/fechar
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.shiftKey && e.key === 'L') {
+                container.style.display = container.style.display === 'none' ? 'flex' : 'none';
+            }
+        });
+    }
+
+    // ---------- INICIALIZAÇÃO ----------
+    // Aguarda o DOM estar pronto
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', criarInterface);
+    } else {
+        criarInterface();
+    }
+
+})();
